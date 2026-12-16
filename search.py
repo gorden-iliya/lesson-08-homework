@@ -7,7 +7,7 @@ RULE = "-" * 72
 def show_hits(hits) -> None:
     for hit in hits:
         src = hit["_source"]
-        print(f"    [{src['corpus']}/{src['source']}]  score={hit['_score']:.4f}  updated={src.get('last_updated')}")
+        print(f"    [{src['source']}]  score={hit['_score']:.4f}  updated={src.get('last_updated')}")
         print(f"      subjects={src['subjects']}")
         print(f"      {src['text'][:100].strip()}...")
 
@@ -57,6 +57,20 @@ def demo_recency(client) -> None:
     show_hits(knn_search(client, question, audience="employee", top_k=4))
     print(f"\n  top-4 WITH recency filter (all updated >= {cutoff}):")
     show_hits(knn_search(client, question, audience="employee", top_k=4, updated_after=cutoff))
+
+def demo_access(client) -> None:
+    question = "How should I coach a report who is underperforming?"
+    print(f"\n{RULE}\nDEMO 1 — ACCESS filter (role-forced: the value is WHO you are)\nQ: {question}\n{RULE}")
+
+    print("\n  as EMPLOYEE (audience filter -> handbook only):")
+    emp = knn_search(client, question, audience="employee", top_k=3)
+    show_hits(emp)
+    print(f"    -> {sum(h['_source']['corpus'] == 'manager_playbook' for h in emp)} playbook chunks (should be 0)")
+
+    print("\n  as MANAGER (no restriction -> playbook visible):")
+    mgr = knn_search(client, question, audience="manager", top_k=3)
+    show_hits(mgr)
+    print(f"    -> {sum(h['_source']['corpus'] == 'manager_playbook' for h in mgr)} playbook chunks (expected: some)")
 
 def main() -> None:
     client = opensearch_client()

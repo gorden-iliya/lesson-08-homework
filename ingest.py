@@ -32,7 +32,7 @@ def load_documents_with_metadata() -> list[dict]:
                 "corpus": meta.get("corpus", corpus_dir.name),
                 "audience": meta.get("audience", "all"),
                 "last_updated": meta.get("last_updated"),
-                "source": path.name,
+                "source": f"{corpus_dir.name}/{path.name}",
                 "text": body,
             })
     return documents

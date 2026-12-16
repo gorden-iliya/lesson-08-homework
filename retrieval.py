@@ -3,11 +3,16 @@ import os
 from client import INDEX_NAME, TOP_K, bedrock, embed_text
 
 MODEL_ID = os.environ["BEDROCK_MODEL_ID"]
+MIN_SCORE = 1.15
 
 SYSTEM = (
-    "You are NovaOps assistant. Answer the question using ONLY the provided "
-    "context chunks. If the context does not contain the answer, say so plainly - "
+    "You are NovaOps assistant. Answer the question using ONLY the provided context chunks. "
+    "After every claim, cite the chunk's full source path exactly as written in its source attribute, "
+    "e.g. [handbook/severance.md]. Never cite chunk numbers or shortened file names. "
+    "If the context does not contain the answer, reply exactly: I don't have that information. "
+    "Cite only the fine(s) that actually state that specific claim - do not list every file in the context. "
     "do not use outside knowledge or guess."
+
 )
 
 def access_filter(audience: str) -> list:
@@ -34,7 +39,8 @@ def knn_search(client, query: str, audience: str, subjects: list | None = None,
         "query": {"knn": {"vector": knn}},
         "_source": ["text", "source", "corpus", "audience", "subjects", "last_updated"],
     }
-    return client.search(index=INDEX_NAME, body=body)["hits"]["hits"]
+    hits = client.search(index=INDEX_NAME, body=body)["hits"]["hits"]
+    return [h for h in hits if h["_score"] > MIN_SCORE]
 
 def count_candidates(client, audience: str, subjects: list | None = None,
                      updated_after: str | None = None) -> int:
@@ -42,16 +48,18 @@ def count_candidates(client, audience: str, subjects: list | None = None,
     return client.count(index=INDEX_NAME, body={"query": filt})["count"]
 
 def retrieve(client, query: str, audience: str, subjects: list | None = None,
-             top_k: int = TOP_K, updated_after: str | None = None) -> list[str]:
-    return [hit["_source"]["text"] for hit in knn_search(client, query, audience, subjects, top_k, updated_after)]
+             top_k: int = TOP_K, updated_after: str | None = None) -> list[dict]:
+    return [hit["_source"] for hit in knn_search(client, query, audience, subjects, top_k, updated_after)]
 
-def answer(question: str, contexts: list[str]) -> str:
-    ctx = "\n\n".join(f"[chunk {i + 1}]\n{c}" for i, c in enumerate(contexts))
+def answer(question: str, contexts: list[dict]) -> str:
+    if not contexts:
+        return "I don't have that information."
+    ctx = "\n\n".join(f'<chunk source="{c["source"]}">\n{c["text"]}\n</chunk>' for c in contexts)
     prompt = f"Context:\n{ctx}\n\nQuestion: {question}\n\nAnswer using only the context above."
     resp = bedrock.converse(
         modelId=MODEL_ID,
         system=[{"text": SYSTEM}],
         messages=[{"role": "user", "content": [{"text": prompt}]}],
-        inferenceConfig={"maxTokens": 1000, "temperature": 0.2},
+        inferenceConfig={"maxTokens": 1000, "temperature": 0.0},
     )
     return resp["output"]["message"]["content"][0]["text"]

@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lesson 7 Homework: Exercise Summary</title>
+<style>
+  :root {
+    --bg: #f7f8fa; --card: #ffffff; --text: #1f2933; --muted: #5f6b7a;
+    --accent: #3b5bdb; --border: #e3e7ee; --code: #eef1f6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14171c; --card: #1d2128; --text: #e4e7ec; --muted: #9aa4b2;
+      --accent: #7c9cff; --border: #2c323c; --code: #262b34;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 2rem 1rem; background: var(--bg); color: var(--text);
+    font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  main { max-width: 860px; margin: 0 auto; }
+  h1 { margin: 0 0 .25rem; font-size: 1.8rem; }
+  .subtitle { color: var(--muted); margin: 0 0 2rem; }
+  .flow {
+    display: flex; flex-wrap: wrap; gap: .5rem; align-items: center;
+    margin: 0 0 2rem; font-weight: 600;
+  }
+  .flow span { background: var(--card); border: 1px solid var(--border); padding: .35rem .75rem; border-radius: 6px; }
+  .flow i { color: var(--muted); font-style: normal; }
+  section {
+    background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+    padding: 1.5rem 1.75rem; margin-bottom: 1.5rem;
+  }
+  section h2 { margin: 0 0 .75rem; font-size: 1.3rem; }
+  .num {
+    display: inline-block; width: 2rem; height: 2rem; line-height: 2rem; text-align: center;
+    border-radius: 50%; background: var(--accent); color: #fff; margin-right: .5rem; font-size: 1rem;
+  }
+  .goal { border-left: 3px solid var(--accent); padding-left: .9rem; margin: 0 0 1rem; color: var(--muted); }
+  h3 { font-size: 1rem; margin: 1.1rem 0 .4rem; }
+  ul { margin: .25rem 0; padding-left: 1.3rem; }
+  li { margin: .25rem 0; }
+  code { background: var(--code); padding: .1rem .35rem; border-radius: 4px; font-size: .9em; }
+  .deliverable { margin-top: 1rem; font-weight: 600; }
+  footer { color: var(--muted); font-size: .9rem; text-align: center; margin-top: 2rem; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Lesson 7 Homework: Production RAG Pipeline</h1>
+  <p class="subtitle">Summary of the four exercises in <code>README.md</code>. Together they build the retrieval core of the NovaOps final project.</p>
+
+  <div class="flow">
+    <span>Chunking</span><i>→</i><span>Filter</span><i>→</i><span>Retrieve</span><i>→</i><span>Rerank</span><i>→</i><span>Cited answer</span><i>+</i><span>Eval harness</span>
+  </div>
+
+  <section>
+    <h2><span class="num">1</span>Assemble the pipeline</h2>
+    <p class="goal"><strong>Goal:</strong> one <code>retrieve → filter → rerank → answer</code> pipeline over an index chunked with your Lesson 6 chunking winner. Exercises 2–4 measure and tune this pipeline.</p>
+    <h3>What to build</h3>
+    <ul>
+      <li><strong>Finish the filter + rerank mix:</strong> access filter (employee vs manager), subject planner (Nova picks subjects), and recency filter (by <code>last_updated</code>). Then a <strong>Nova listwise reranker</strong>: retrieve a wide set (e.g. 20), let Nova reorder them all at once, and keep a small top-k (e.g. 4).</li>
+      <li><strong>Swap the chunking:</strong> replace the lab's fixed 250/50-word chunks with the winning strategy and parameters from your Lesson 6 study, then re-ingest into one index.</li>
+      <li><strong>Source citations:</strong> label each context chunk with its <code>source</code> file and require every claim in the answer to cite it.</li>
+      <li><strong>End-to-end check:</strong> run one employee question and one manager question, and show the access filter, the planned subjects, the reranked top-k, and the cited answer.</li>
+    </ul>
+    <p class="deliverable">Deliverable: a working pipeline whose answers cite their source files.</p>
+  </section>
+
+  <section>
+    <h2><span class="num">2</span>Prove it works: test set and eval harness</h2>
+    <p class="goal"><strong>Goal:</strong> measure retrieval and generation so you tune with evidence. This becomes the final project's eval harness.</p>
+    <h3>What to build</h3>
+    <ul>
+      <li><strong>Grow the test set</strong> (<code>data/eval_questions.jsonl</code>): start from your Lesson 6 questions, add an <code>expected_source</code> (the file that truly answers it) to each answerable question, and cover four cases: single-fact, cross-source, access (expect refusal), and unanswerable.</li>
+      <li><strong>Eval harness</strong> (<code>eval_harness.py</code>):
+        <ul>
+          <li>3 LLM judges: faithfulness, context relevance, completeness</li>
+          <li>Labeled retrieval metrics: <strong>Recall@k</strong> (did the right file show up in the top k?) and <strong>MRR</strong> (how high did it rank?)</li>
+        </ul>
+      </li>
+      <li><strong>Baseline, then improve:</strong> change one thing at a time (chunk config, retrieve-N, rerank top-k, planner breadth), re-measure, and keep what helps. Report before/after numbers and name the setting that made the difference.</li>
+      <li>Compare where the labeled metrics and the judges' context-relevance agree or disagree.</li>
+    </ul>
+    <p class="deliverable">Deliverable: a baseline score table plus before/after results for each tuning change.</p>
+  </section>
+
+  <section>
+    <h2><span class="num">3</span>Tuning option: hybrid search (BM25 + vector)</h2>
+    <p class="goal"><strong>Goal:</strong> fix exact-term queries (error codes, policy names) that pure vector search handles poorly, and check the fix with the Exercise 2 harness.</p>
+    <h3>What to build</h3>
+    <ul>
+      <li><code>hybrid_search(client, query, audience, top_k)</code> runs two searches, each top-20:
+        <ul>
+          <li>a BM25 <code>match</code> on the <code>text</code> field (keyword search)</li>
+          <li>the existing k-NN query (vector search)</li>
+        </ul>
+      </li>
+      <li>Merge the two lists with <strong>reciprocal-rank fusion</strong>. It uses ranks, not raw scores, so the two scoring systems never have to be compared directly.</li>
+      <li>Keep the <code>audience</code> access filter on <em>both</em> searches.</li>
+      <li>Compare against vector-only search with the harness (Recall@k, faithfulness, context relevance) and find which question types improve most.</li>
+    </ul>
+    <p class="deliverable">Deliverable: a hybrid retriever with measured gains by question type.</p>
+  </section>
+
+  <section>
+    <h2><span class="num">4</span>Tuning option: query rewriting</h2>
+    <p class="goal"><strong>Goal:</strong> turn vague or multi-part user messages into focused search queries <em>before</em> retrieval, and measure the effect.</p>
+    <h3>What to build</h3>
+    <ul>
+      <li><code>rewrite_query(question)</code>, one Nova call:
+        <ul>
+          <li>Conversational to focused, e.g. <em>"what happens to my time off if I quit?"</em> becomes <em>"unused vacation payout on resignation / termination"</em></li>
+          <li>A two-part question is split into two queries</li>
+        </ul>
+      </li>
+      <li>Add it before retrieval: retrieve for each rewritten query and merge the results.</li>
+      <li>Compare context relevance and completeness with rewriting on vs off, especially on <strong>cross-source</strong> questions.</li>
+    </ul>
+    <p class="deliverable">Deliverable: a rewrite step with an on/off comparison from the harness.</p>
+  </section>
+
+  <footer>
+    Finished result: tuned chunking, access-controlled retrieval, reranking, source citations, and an eval harness, ready to be the retrieval layer of the final-project assistant.
+  </footer>
+</main>
+</body>
+</html>

@@ -6,5 +6,5 @@ class Chunker(ABC):
     OVERLAP_WORDS: Final[int] = 50
 
     @abstractmethod
-    def chunk(self, text: List[int]):
+    def chunk(self, text: str):
         pass

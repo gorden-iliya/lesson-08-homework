@@ -2,6 +2,12 @@ import os
 
 import boto3
 from dotenv import find_dotenv, load_dotenv
+from botocore.exceptions import ClientError
+
+MAX_ATTEMPTS = 2
+
+class JudgeError(RuntimeError):
+    """The judge gave no usable score after retrying - not a real 0.0."""
 
 load_dotenv(find_dotenv())
 MODEL_ID = os.environ["BEDROCK_MODEL_ID"]
@@ -24,8 +30,7 @@ _SCORE_TOOL = {
     }
 }
 
-def _run_judge(rubric: str, sections: list[tuple[str,str]]) -> tuple[float, str]:
-    user_message = "\n\n".join(f"### {label}\n{body}" for label, body in sections)
+def _call_judge_once(rubric: str, user_message: str) -> tuple[float, str]:
     resp = bedrock.converse(
         modelId=MODEL_ID,
         system=[{"text": rubric}],
@@ -36,9 +41,21 @@ def _run_judge(rubric: str, sections: list[tuple[str,str]]) -> tuple[float, str]
     for block in resp["output"]["message"]["content"]:
         if "toolUse" in block:
             result = block["toolUse"]["input"]
+            if "score" not in result:
+                raise JudgeError(f"tool call has no score: {result!r:.200}")
             score = max(0.0, min(1.0, float(result.get("score", 0.0))))
             return score, result.get("reason", "")
-    return 0.0, ""
+    raise JudgeError(f"no tool call (stopReason={resp.get('stopReason')})")
+
+def _run_judge(rubric:str, sections: list[tuple[str, str]]) -> tuple[float, str]:
+    user_message = "\n\n".join(f"### {label}\n{body}" for label, body in sections)
+    last_err = None
+    for _ in range(MAX_ATTEMPTS):
+        try:
+            return _call_judge_once(rubric, user_message)
+        except (JudgeError, ClientError) as e:
+            last_err = e
+    raise JudgeError(f"judge failed after {MAX_ATTEMPTS} attempts: {last_err}") from last_err
 
 FAITHFULNESS_RUBRIC = (
     "You are a strict RAG evaluator scoring FAITHFULNESS - whether the ANSWER is "
@@ -95,6 +112,7 @@ def refused(answer: str) -> bool:
     cues = [
         "don't have", "do not have", "isn't in", "is not in", "not in the context",
         "no information", "not available", "cannot answer", "can't answer",
-        "unable to", "does not contain", "doesn't contain", "not provided"
+        "unable to", "does not contain", "doesn't contain", "not provided",
+        "does not include", "cannot provide", "can't provide", "no relevant"
     ]
     return any(cue in lowered for cue in cues)

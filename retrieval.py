@@ -5,6 +5,7 @@ from client import INDEX_NAME, TOP_K, bedrock, embed_text
 MODEL_ID = os.environ["BEDROCK_MODEL_ID"]
 MIN_SCORE = 1.15
 
+
 SYSTEM = (
     "You are NovaOps assistant. Answer the question using ONLY the provided context chunks. "
     "After every claim, cite the chunk's full source path exactly as written in its source attribute, "
@@ -55,7 +56,10 @@ def answer(question: str, contexts: list[dict]) -> str:
     if not contexts:
         return "I don't have that information."
     ctx = "\n\n".join(f'<chunk source="{c["source"]}">\n{c["text"]}\n</chunk>' for c in contexts)
-    prompt = f"Context:\n{ctx}\n\nQuestion: {question}\n\nAnswer using only the context above."
+    prompt = (f"Context:\n{ctx}\n\nQuestion: {question}\n\nAnswer using only the context above. "
+                "When the answer requires a calculation, show each step "
+                "(base + per-year x years, then apply any cap) before stating the result."
+              )
     resp = bedrock.converse(
         modelId=MODEL_ID,
         system=[{"text": SYSTEM}],

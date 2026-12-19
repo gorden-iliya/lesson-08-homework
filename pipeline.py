@@ -2,21 +2,28 @@ from planner import plan_subjects
 from retrieval import retrieve, answer
 from rerank import rerank
 from client import opensearch_client
+from rewrite import rewrite_query, merge_ranked
 
 import re
 
 client = opensearch_client()
 
 def ask(question: str, audience: str, *, subjects = None,  updated_after = None, use_filter: bool = True,
-        use_rerank = True, retrieve_n = 20, top_k = 4) -> dict:
+        use_rerank = True, retrieve_n = 20, top_k = 4, use_rewrite = False, queries: list[str] | None = None) -> dict:
     if not use_filter:
          subjects = None
     elif subjects is None:
         subjects = plan_subjects(question)
-    retrieved = retrieve(client, question, audience, subjects, retrieve_n, updated_after)
+    if not use_rewrite:
+        queries = [question]
+    elif queries is None:
+        queries = rewrite_query(question)
+    per_query = [retrieve(client, q, audience, subjects, retrieve_n, updated_after) for q in queries]
+    retrieved = merge_ranked(per_query, retrieve_n)
     top = rerank(question, retrieved, top_k) if (use_rerank and retrieved) else retrieved[:top_k]
     return {
             "question": question,
+            "queries": queries,
             "audience": audience,
             "subjects": subjects,
             "updated_after": updated_after,

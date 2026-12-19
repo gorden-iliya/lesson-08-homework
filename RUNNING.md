@@ -629,6 +629,7 @@ keep or revert    -> record before/after in the report
 | `compare_runs.py` | Puts several eval runs side by side: overall, by question type, and questions that changed |
 | `compare_decide_update.md` | Step-by-step guide to finishing Exercise 2: run, compare, decide, update, report |
 | `EVALUATE.md` | Testing plan for the Exercise 2 experiments: noise check, runs, decision checklist, report table |
+| `HYBRID_SEARCH.md` | Exercise 3 guide: hybrid search (BM25 + vector) with RRF, build steps, runs, what to watch for |
 | `search.py` | Filter demos (retrieval only) |
 | `data/eval_questions.jsonl` | Labeled test set |
 | `results/` | Eval detail logs (git-ignored) |

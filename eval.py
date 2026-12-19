@@ -56,6 +56,8 @@ def parse_args():
                    default=[c["name"] for c in CONFIGS],
                    choices=[c["name"] for c in CONFIGS],
                    help="Which configs to run?")
+    p.add_argument("--search", choices=["knn", "hybrid"], default="knn")
+    p.add_argument("--bm25-weight", type=float, default=retrieval.BM25_WEIGHT)
     return p.parse_args()
 
 def load_questions() -> list[dict]:
@@ -168,7 +170,9 @@ def main() -> None:
     args = parse_args()
 
     retrieval.MIN_SCORE = args.min_score
+    retrieval.SEARCH_MODE = args.search
     retrieval.SYSTEM = PROMPTS[args.prompt]
+    retrieval.BM25_WEIGHT = args.bm25_weight
     configs = [dict(c, top_k=args.top_k, retrieve_n=args.retrieve_n if c["use_rerank"] else args.top_k)
                for c in CONFIGS if c["name"] in args.configs]
 

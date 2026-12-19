@@ -1,7 +1,9 @@
 import json
-import sys
 import argparse
 import retrieval
+from rewrite import rewrite_query
+
+
 
 from datetime import datetime
 from pathlib import Path
@@ -42,7 +44,8 @@ CONFIGS = [
     {"name": "baseline", "use_filter": False, "use_rerank": False, "retrieve_n": RETRIEVE_SAME_AS_TOP_K, "top_k": TOP_K},
     {"name": "+subject-filter", "use_filter": True, "use_rerank": False, "retrieve_n": RETRIEVE_SAME_AS_TOP_K, "top_k": TOP_K},
     {"name": "+rerank", "use_filter": False, "use_rerank": True, "retrieve_n": RETRIEVE_N_RERANK, "top_k": TOP_K},
-    {"name": "+subject-filter-and-rerank", "use_filter": True, "use_rerank": True, "retrieve_n": RETRIEVE_N_RERANK, "top_k": TOP_K}
+    {"name": "+subject-filter-and-rerank", "use_filter": True, "use_rerank": True, "retrieve_n": RETRIEVE_N_RERANK, "top_k": TOP_K},
+    {"name": "+filter-rerank-rewrite", "use_filter": True, "use_rerank": True, "use_rewrite": True, "retrieve_n": RETRIEVE_N_RERANK, "top_k": TOP_K}
 ]
 
 def parse_args():
@@ -83,7 +86,8 @@ def mrr(contexts: list[dict], expected: list[str]) -> float:
 
 def evaluate(questions: list[dict], configs, log_path: Path) -> dict:
     plans = {q["id"]: plan_subjects(q["question"]) for q in questions}
-
+    rewrites =({q["id"]: rewrite_query(q["question"]) for q in questions}
+               if any(c.get("use_rewrite") for c in configs) else {})
     results = {}
     with log_path.open("w", encoding="utf-8") as log:
         for config in configs:
@@ -97,6 +101,8 @@ def evaluate(questions: list[dict], configs, log_path: Path) -> dict:
                         use_filter=config["use_filter"],
                         use_rerank=config["use_rerank"],
                         retrieve_n=config["retrieve_n"],
+                        use_rewrite=config.get("use_rewrite", False),
+                        queries=rewrites.get(q["id"]),
                         top_k=config["top_k"])
                 contexts, ans = res["contexts"], res["answer"]
                 texts = [c["text"] for c in contexts]
@@ -108,6 +114,7 @@ def evaluate(questions: list[dict], configs, log_path: Path) -> dict:
                     "retrieved_sources": [c["source"] for c in res["retrieved"]],
                     "context_sources": [c["source"] for c in contexts],
                     "expected_source": q["expected_source"],
+                    "queries": res["queries"],
                     "answer": ans
                 }
 
